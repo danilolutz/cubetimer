@@ -1,0 +1,1 @@
+Keep the screen on while the timer is running. Restore normal screen timeout when the timer stops.

@@ -88,7 +88,7 @@ The vendored `cs/min2phase` source is deliberately isolated and unchanged. `Tnoo
 
 The repository includes source-controlled store text, icon, screenshots, and a changelog under `fastlane/metadata/android/en-US/`. This follows the Fastlane layout supported by F-Droid for app metadata and graphics.
 
-CubeTimer is not listed on F-Droid yet. Submission requires a public source repository and a tagged release; only then can an external `fdroiddata` entry safely declare the [repository URL](https://github.com/danilolutz/cubetimer), release commit, version name, and version code. See the [F-Droid metadata guide](https://f-droid.org/docs/Build_Metadata_Reference/) and the [graphics and screenshots guide](https://f-droid.org/docs/All_About_Descriptions_Graphics_and_Screenshots/).
+CubeTimer is available on [F-Droid](https://f-droid.org/packages/com.danilolutz.cubetimer/). Tagged releases are detected through the app's `fdroiddata` metadata. See the [F-Droid metadata guide](https://f-droid.org/docs/Build_Metadata_Reference/) and the [graphics and screenshots guide](https://f-droid.org/docs/All_About_Descriptions_Graphics_and_Screenshots/).
 
 ## Contributing
 
