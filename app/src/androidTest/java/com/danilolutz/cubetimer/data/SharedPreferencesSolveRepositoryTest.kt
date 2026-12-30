@@ -32,13 +32,60 @@ class SharedPreferencesSolveRepositoryTest {
     }
 
     @Test
-    fun firstUseDiscardsLegacyHistoryAndStartsEmpty() {
+    fun firstUsePreservesLegacyHistory() {
         preferences.edit().putStringSet("solves", setOf("1234|1|R U R' U'")).commit()
 
         val repository = SharedPreferencesSolveRepository(preferences)
 
-        assertEquals(emptyList<Solve>(), repository.load())
-        assertFalse(preferences.contains("solves"))
+        assertEquals(listOf(Solve(1234, "R U R' U'", 1)), repository.load())
+        assertEquals(repository.load(), SharedPreferencesSolveRepository(preferences).load())
+    }
+
+    @Test fun migratesV2WithoutLosingTimesOrIdentifiers() {
+        preferences.edit().putStringSet("solve_history_v2", setOf("12340|99|R U", "2000|100|F")).commit()
+        val repository = SharedPreferencesSolveRepository(preferences)
+        val first = repository.load()
+        assertEquals(2, first.size)
+        assertEquals(2000L, first.first().durationMillis)
+        assertEquals(first, SharedPreferencesSolveRepository(preferences).load())
+    }
+
+    @Test fun penaltiesAndModeSurviveRemovalOfLegacyVoicePreference() {
+        val repository = SharedPreferencesSolveRepository(preferences)
+        val corrected = Solve(1000, "U", 1,
+            mode = com.danilolutz.cubetimer.domain.solve.SolveMode.Official,
+            inspectionMillis = 15_100,
+            automaticPenalty = com.danilolutz.cubetimer.domain.solve.InspectionPenalty.PlusTwo,
+            automaticCorrection = com.danilolutz.cubetimer.domain.solve.InspectionPenalty.None,
+            manualPlusTwos = 2, manualDnf = true)
+        val noTime = Solve(null, "F", 2,
+            mode = com.danilolutz.cubetimer.domain.solve.SolveMode.Official,
+            inspectionMillis = 17_000,
+            automaticPenalty = com.danilolutz.cubetimer.domain.solve.InspectionPenalty.Dnf)
+        repository.save(listOf(noTime, corrected))
+        repository.saveMode(com.danilolutz.cubetimer.domain.solve.SolveMode.Official)
+        preferences.edit().putBoolean("inspection_sound", true).commit()
+        val reloaded = SharedPreferencesSolveRepository(preferences)
+        assertEquals(listOf(noTime, corrected), reloaded.load())
+        assertEquals(com.danilolutz.cubetimer.domain.solve.SolveMode.Official, reloaded.loadMode())
+        assertFalse(preferences.contains("inspection_sound"))
+    }
+
+    @Test fun beepPreferenceUsesNewKeyAndPreservesHistoryAndMode() {
+        val repository = SharedPreferencesSolveRepository(preferences)
+        val solve = Solve(1234, "U", 1)
+        repository.save(listOf(solve))
+        repository.saveMode(com.danilolutz.cubetimer.domain.solve.SolveMode.Official)
+        org.junit.Assert.assertTrue(repository.loadInspectionBeeps())
+        repository.saveInspectionBeeps(false)
+        preferences.edit().putBoolean("inspection_sound", true).commit()
+        val restored = SharedPreferencesSolveRepository(preferences)
+        assertFalse(restored.loadInspectionBeeps())
+        assertFalse(preferences.contains("inspection_sound"))
+        assertEquals(listOf(solve), restored.load())
+        assertEquals(com.danilolutz.cubetimer.domain.solve.SolveMode.Official, restored.loadMode())
+        restored.saveInspectionBeeps(true)
+        org.junit.Assert.assertTrue(SharedPreferencesSolveRepository(preferences).loadInspectionBeeps())
     }
 
     @Test

@@ -14,7 +14,7 @@ import com.danilolutz.cubetimer.data.SharedPreferencesSolveRepository
 import com.danilolutz.cubetimer.feature.timer.TimerViewModel
 import com.danilolutz.cubetimer.feature.timer.TimerViewModelFactory
 import com.danilolutz.cubetimer.feature.timer.SolveRepository
-import com.danilolutz.cubetimer.domain.timer.TimerState
+import com.danilolutz.cubetimer.domain.timer.isActive
 import com.danilolutz.cubetimer.generator.TnoodleThreeByThreeScrambler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -40,8 +40,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val state by timerViewModel.state.collectAsState()
-            DisposableEffect(state.timerState is TimerState.Running) {
-                if (state.timerState is TimerState.Running) {
+            DisposableEffect(state.timerState.isActive) {
+                if (state.timerState.isActive) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

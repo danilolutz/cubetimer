@@ -2,49 +2,55 @@ package com.danilolutz.cubetimer.domain.statistics
 
 import com.danilolutz.cubetimer.domain.solve.Solve
 
+sealed interface StatisticResult {
+    data class Time(val millis: Long) : StatisticResult
+    data object Dnf : StatisticResult
+    data object Unavailable : StatisticResult
+}
+
 data class SolveStatistics(
     val count: Int,
     val bestMillis: Long?,
     val averageMillis: Long?,
     val worstMillis: Long?,
-    val ao5Millis: Long?,
-    val ao12Millis: Long?,
-    val bestAo5Millis: Long?,
-    val bestAo12Millis: Long?,
-)
+    val ao5: StatisticResult,
+    val ao12: StatisticResult,
+    val bestAo5: StatisticResult,
+    val bestAo12: StatisticResult,
+) {
+    val ao5Millis get() = (ao5 as? StatisticResult.Time)?.millis
+    val ao12Millis get() = (ao12 as? StatisticResult.Time)?.millis
+    val bestAo5Millis get() = (bestAo5 as? StatisticResult.Time)?.millis
+    val bestAo12Millis get() = (bestAo12 as? StatisticResult.Time)?.millis
+}
 
-fun calculateSolveStatistics(solves: List<Solve>): SolveStatistics = SolveStatistics(
-    count = solves.size,
-    bestMillis = solves.minOfOrNull(Solve::durationMillis),
-    averageMillis = solves.map(Solve::durationMillis).meanMillis(),
-    worstMillis = solves.maxOfOrNull(Solve::durationMillis),
-    ao5Millis = latestAverage(solves, AO5_SIZE, AO5_TRIM_COUNT),
-    ao12Millis = latestAverage(solves, AO12_SIZE, AO12_TRIM_COUNT),
-    bestAo5Millis = bestAverage(solves, AO5_SIZE, AO5_TRIM_COUNT),
-    bestAo12Millis = bestAverage(solves, AO12_SIZE, AO12_TRIM_COUNT),
-)
+fun calculateSolveStatistics(solves: List<Solve>): SolveStatistics {
+    val valid = solves.mapNotNull(Solve::finalMillis)
+    return SolveStatistics(
+        count = solves.size,
+        bestMillis = valid.minOrNull(),
+        averageMillis = valid.meanMillis(),
+        worstMillis = valid.maxOrNull(),
+        ao5 = latest(solves, 5, 1),
+        ao12 = latest(solves, 12, 2),
+        bestAo5 = best(solves, 5, 1),
+        bestAo12 = best(solves, 12, 2),
+    )
+}
 
-private fun latestAverage(solves: List<Solve>, windowSize: Int, trimCount: Int): Long? =
-    solves.takeIf { it.size >= windowSize }
-        ?.take(windowSize)
-        ?.let { trimmedAverage(it, trimCount) }
+private fun latest(solves: List<Solve>, size: Int, trim: Int): StatisticResult =
+    if (solves.size < size) StatisticResult.Unavailable else average(solves.take(size), trim)
 
-private fun bestAverage(solves: List<Solve>, windowSize: Int, trimCount: Int): Long? =
-    solves.windowed(windowSize)
-        .mapNotNull { trimmedAverage(it, trimCount) }
-        .minOrNull()
+private fun best(solves: List<Solve>, size: Int, trim: Int): StatisticResult {
+    val windows = solves.windowed(size).map { average(it, trim) }
+    return windows.filterIsInstance<StatisticResult.Time>().minByOrNull { it.millis }
+        ?: if (windows.isEmpty()) StatisticResult.Unavailable else StatisticResult.Dnf
+}
 
-private fun trimmedAverage(solves: List<Solve>, trimCount: Int): Long? =
-    solves.map(Solve::durationMillis)
-        .sorted()
-        .drop(trimCount)
-        .dropLast(trimCount)
-        .meanMillis()
-
-private fun List<Long>.meanMillis(): Long? =
-    takeIf(List<Long>::isNotEmpty)?.let { sum() / size }
-
-private const val AO5_SIZE = 5
-private const val AO5_TRIM_COUNT = 1
-private const val AO12_SIZE = 12
-private const val AO12_TRIM_COUNT = 2
+private fun average(solves: List<Solve>, trim: Int): StatisticResult {
+    val dnfs = solves.count(Solve::isDnf)
+    if (dnfs > trim) return StatisticResult.Dnf
+    val times = solves.mapNotNull(Solve::finalMillis).sorted().drop(trim).dropLast(trim - dnfs)
+    return times.meanMillis()?.let(StatisticResult::Time) ?: StatisticResult.Unavailable
+}
+private fun List<Long>.meanMillis(): Long? = if (isEmpty()) null else sum() / size

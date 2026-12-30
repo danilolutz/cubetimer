@@ -14,7 +14,7 @@ class TimerSessionTest {
   timer.toggle(100)
   assertTrue(timer.state is TimerState.Running)
   assertEquals(75L, timer.elapsedMillis(175))
-  assertEquals(250L, timer.toggle(350))
+  assertEquals(250L, timer.toggle(350)?.durationMillis)
   assertTrue(timer.state is TimerState.Stopped)
   assertEquals(250L, timer.elapsedMillis(500))
  }
@@ -27,7 +27,7 @@ class TimerSessionTest {
   assertEquals(0L, timer.elapsedMillis(1_000))
 
   timer.toggle(2_000)
-  assertEquals(500L, timer.toggle(2_500))
+  assertEquals(500L, timer.toggle(2_500)?.durationMillis)
   timer.reset()
   assertTrue(timer.state is TimerState.Ready)
   assertEquals(0L, timer.elapsedMillis(3_000))

@@ -20,6 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.FilterChip
+import com.danilolutz.cubetimer.domain.statistics.StatisticResult
+import com.danilolutz.cubetimer.ui.format.resultText
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -42,21 +46,29 @@ fun HistoryScreen(
     onDeleteSolve: (Solve) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
+    filter: String = "All",
+    onFilterChanged: (String) -> Unit = {},
 ) {
-    val statistics = calculateSolveStatistics(solves)
+    val filtered = solves.filter { filter == "All" || it.mode.name == filter }
+    val statistics = calculateSolveStatistics(filtered)
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(SCREEN_PADDING),
     ) {
         HistoryHeader(solves.isNotEmpty(), onClearHistory)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("All", "Training", "Official").forEach { item ->
+                FilterChip(selected = filter == item, onClick = { onFilterChanged(item) }, label = { Text(item) })
+            }
+        }
         StatisticsCard(statistics)
-        if (solves.isEmpty()) {
+        if (filtered.isEmpty()) {
             Text("Your solves will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@Column
         }
         Spacer(Modifier.padding(top = HISTORY_SPACING))
-        SolveList(solves, onOpenSolve, onDeleteSolve)
+        SolveList(filtered, onOpenSolve, onDeleteSolve)
     }
 }
 
@@ -83,7 +95,7 @@ private fun SolveList(
     onDeleteSolve: (Solve) -> Unit,
 ) {
     LazyColumn {
-        itemsIndexed(solves, key = { _, solve -> solve.completedAtMillis }) { index, solve ->
+        itemsIndexed(solves, key = { _, solve -> solve.id }) { index, solve ->
             SolveRow(solve, solves.size - index, onOpenSolve, onDeleteSolve)
         }
     }
@@ -113,7 +125,7 @@ private fun SolveRow(
                 style = MaterialTheme.typography.labelSmall,
             )
             Text(
-                text = formatTime(solve.durationMillis),
+                text = solve.resultText(),
                 modifier = Modifier.widthIn(min = 88.dp, max = 108.dp),
                 fontWeight = FontWeight.Bold,
             )
@@ -141,7 +153,7 @@ private fun SolveRow(
 
 @Composable
 private fun StatisticsCard(statistics: SolveStatistics) {
-    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Card(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("statistics-card")) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -157,16 +169,16 @@ private fun StatisticsCard(statistics: SolveStatistics) {
             StatisticsGroup(
                 listOf("ao5", "ao12", "Solves"),
                 listOf(
-                    statistics.ao5Millis?.let(::formatTime) ?: "—",
-                    statistics.ao12Millis?.let(::formatTime) ?: "—",
+                    statistics.ao5.displayText(),
+                    statistics.ao12.displayText(),
                     statistics.count.toString(),
                 ),
             )
             StatisticsGroup(
                 listOf("Best ao5", "Best ao12"),
                 listOf(
-                    statistics.bestAo5Millis?.let(::formatTime) ?: "—",
-                    statistics.bestAo12Millis?.let(::formatTime) ?: "—",
+                    statistics.bestAo5.displayText(),
+                    statistics.bestAo12.displayText(),
                 ),
             )
         }
@@ -205,3 +217,9 @@ private val SCREEN_PADDING = 20.dp
 private val HISTORY_SPACING = 12.dp
 private val SOLVE_NUMBER_WIDTH = 36.dp
 private val DELETE_ICON_SIZE = 16.dp
+
+private fun StatisticResult.displayText(): String = when (this) {
+    is StatisticResult.Time -> formatTime(millis)
+    StatisticResult.Dnf -> "DNF"
+    StatisticResult.Unavailable -> "—"
+}

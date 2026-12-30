@@ -1,6 +1,16 @@
 package com.danilolutz.cubetimer.ui
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.danilolutz.cubetimer.feature.timer.InspectionBeepEffect
+import com.danilolutz.cubetimer.feature.timer.ModeInfoSheet
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.danilolutz.cubetimer.domain.timer.isActive
+import com.danilolutz.cubetimer.feature.timer.AttemptScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -38,9 +48,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.R as LucideR
-import com.danilolutz.cubetimer.domain.timer.TimerState
 import com.danilolutz.cubetimer.feature.history.HistoryScreen
-import com.danilolutz.cubetimer.feature.share.SolveDetailDialog
+import com.danilolutz.cubetimer.feature.share.SolveDetailSheet
 import com.danilolutz.cubetimer.feature.share.SolveImageSharer
 import com.danilolutz.cubetimer.feature.timer.TimerScreen
 import com.danilolutz.cubetimer.feature.timer.TimerViewModel
@@ -53,15 +62,19 @@ fun MainScreen(
     solveImageSharer: SolveImageSharer,
 ) {
     val state by viewModel.state.collectAsState()
+    InspectionBeepEffect(viewModel)
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val pendingUndoJobs = remember { mutableListOf<Job>() }
-    var tab by remember { mutableIntStateOf(TIMER_TAB) }
+    var tab by rememberSaveable { mutableIntStateOf(TIMER_TAB) }
+    var historyFilter by rememberSaveable { mutableStateOf("All") }
     var nowMillis by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var isClearHistoryConfirmationVisible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(state.timerState is TimerState.Running) {
-        if (state.timerState !is TimerState.Running) {
+    var showHelp by remember { mutableStateOf(false) }
+    var showAbandon by remember { mutableStateOf(false) }
+    LaunchedEffect(state.timerState.isActive) {
+        if (!state.timerState.isActive) {
             return@LaunchedEffect
         }
         while (true) {
@@ -76,6 +89,49 @@ fun MainScreen(
         viewModel.dismissError()
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.cancelHold()
+                Lifecycle.Event.ON_RESUME -> viewModel.reconcileInspection()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.cancelHold()
+        }
+    }
+    if (state.timerState.isActive) {
+        BackHandler {
+            viewModel.cancelHold()
+            showAbandon = true
+        }
+        val attemptState = state.timerState
+        AttemptScreen(
+            state = attemptState,
+            elapsedMillis = viewModel.elapsedMillis(nowMillis),
+            nowMillis = nowMillis,
+            holdPreparation = state.holdPreparation,
+            onTap = { viewModel.toggleTimer(SystemClock.elapsedRealtime(), attemptState) },
+            onHoldStart = viewModel::beginHold,
+            onHoldRelease = viewModel::releaseHold,
+            onHoldCancel = { viewModel.cancelHold() },
+        )
+        if (showAbandon) {
+            AbandonAttemptDialog(
+                onAbandon = {
+                    viewModel.abandon(SystemClock.elapsedRealtime())
+                    showAbandon = false
+                },
+                onContinue = { showAbandon = false },
+            )
+        }
+        return
+    }
+    LaunchedEffect(state.timerState) { showAbandon = false }
     Scaffold(
         snackbarHost = { CubeTimerSnackbarHost(snackbarHostState) },
         bottomBar = { NavigationTabs(tab, onTabChanged = { tab = it }) },
@@ -87,14 +143,20 @@ fun MainScreen(
     ) { padding ->
         when (tab) {
             TIMER_TAB -> TimerScreen(
+                mode = state.mode,
+                onModeChanged = viewModel::setMode,
+                onHelp = { showHelp = true },
+                lastSolve = state.solves.find { it.id == state.lastSolveId },
                 scramble = state.scramble.orEmpty(),
                 elapsedMillis = viewModel.elapsedMillis(nowMillis),
                 timerState = state.timerState,
-                isReady = !state.isGeneratingScramble,
+                isReady = !state.isGeneratingScramble && state.scramble != null,
                 onToggleTimer = { viewModel.toggleTimer(SystemClock.elapsedRealtime()) },
                 modifier = Modifier.padding(padding),
             )
             HISTORY_TAB -> HistoryScreen(
+                filter = historyFilter,
+                onFilterChanged = { historyFilter = it },
                 solves = state.solves,
                 onOpenSolve = viewModel::openSolveDetails,
                 onDeleteSolve = { solve ->
@@ -118,14 +180,19 @@ fun MainScreen(
         }
     }
     state.selectedSolve?.let { solve ->
-        SolveDetailDialog(
+        SolveDetailSheet(
             solve = solve,
             sharer = solveImageSharer,
             isShareRequested = state.isShareRequested,
             onShareRequested = viewModel::requestShare,
             onShareFinished = viewModel::finishShare,
             onDismiss = viewModel::closeSolveDetails,
+            onSave = viewModel::editSolve,
         )
+    }
+    if (showHelp) {
+        ModeInfoSheet(onDismiss = { showHelp = false }, inspectionBeeps = state.inspectionBeeps,
+            onInspectionBeepsChanged = viewModel::setInspectionBeeps)
     }
     if (isClearHistoryConfirmationVisible) {
         AlertDialog(
@@ -150,6 +217,17 @@ fun MainScreen(
             },
         )
     }
+}
+
+@Composable
+private fun AbandonAttemptDialog(onAbandon: () -> Unit, onContinue: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onContinue,
+        title = { Text("Abandon attempt?") },
+        text = { Text("The timer keeps running. Abandoning records a DNF.") },
+        confirmButton = { TextButton(onClick = onAbandon) { Text("Abandon") } },
+        dismissButton = { TextButton(onClick = onContinue) { Text("Continue") } },
+    )
 }
 
 @Composable

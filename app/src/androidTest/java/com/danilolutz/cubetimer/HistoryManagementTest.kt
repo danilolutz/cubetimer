@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onLast
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import android.graphics.Bitmap
@@ -54,7 +55,7 @@ class HistoryManagementTest {
         composeRule.onNodeWithContentDescription("Delete solve").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Close").assertDoesNotExist()
+        composeRule.onNodeWithText("Save").assertDoesNotExist()
         composeRule.onNodeWithText(solve.scramble).assertDoesNotExist()
         assertEquals(emptyList<Solve>(), repository().load())
         composeRule.onNodeWithText("0").assertExists()
@@ -72,8 +73,9 @@ class HistoryManagementTest {
         composeRule.onNodeWithContentDescription("Solve details").assertDoesNotExist()
         composeRule.onNodeWithText(solve.scramble).performClick()
 
-        composeRule.onNodeWithText("Close").assertExists()
-        composeRule.onNodeWithText("12.34").assertExists()
+        composeRule.onNodeWithText("Edit").assertExists()
+        composeRule.onNodeWithText("Save").assertDoesNotExist()
+        composeRule.onAllNodesWithText("0:12.34").onLast().assertExists()
         composeRule.onNodeWithContentDescription("Share solve").assertExists()
     }
 
@@ -98,7 +100,7 @@ class HistoryManagementTest {
 
     @Test
     fun clearingHistoryDismissesPendingUndo() {
-        val remainingSolve = solve.copy(completedAtMillis = solve.completedAtMillis + 1)
+        val remainingSolve = solve.copy(completedAtMillis = solve.completedAtMillis + 1, id = "other")
         openHistoryWith(solve, remainingSolve)
 
         composeRule.onAllNodesWithContentDescription("Delete solve")[0].performClick()
