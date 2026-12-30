@@ -1,0 +1,1 @@
+New Official mode with 15-second inspection, 500 ms hold-to-start, warning beeps at 8 and 12 seconds, automatic +2 at 15 seconds and DNF at 17 seconds. Penalties can be edited from history, with All/Training/Official filters for history and statistics. Existing history is migrated without deletion.

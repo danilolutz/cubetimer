@@ -4,10 +4,13 @@ It generates random-state scrambles with a local port of TNoodle-lib, the WCA sc
 
 Features:
 
-- Tap-to-start and tap-to-stop timer.
+- Training mode: tap-to-start and tap-to-stop timer.
+- Official mode: 15-second inspection with 500 ms hold-to-start, warning beeps at 8 and 12 seconds, automatic +2 at 15 seconds and DNF at 17 seconds.
+- Editable penalties (OK / +2 / DNF) from the solve detail.
+- History and statistics filters for All, Training and Official.
 - Random-state 3×3 scrambles generated offline.
 - Cube map synchronized with the displayed scramble.
-- Local history of up to 200 solves.
+- Local history of up to 200 solves, migrated without deletion on upgrade.
 - Best, worst, mean, ao5, ao12, best ao5, and best ao12 statistics.
 - Delete a solve with undo, or clear the history with confirmation.
 - Solve detail card and PNG sharing.
